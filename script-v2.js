@@ -22,6 +22,7 @@
   const PIX_ORDER_ENDPOINT = "/estudioluzecor-teste1111/api/create-pix-order.php";
   const PIX_PACKAGE_ID = "fotos-02";
   let pixRequestInProgress = false;
+  let pixAttempted = false;
   const lightbox = document.getElementById("lightbox");
   const lightboxImage = document.getElementById("lightboxImage");
   const lightboxCode = document.getElementById("lightboxCode");
@@ -211,9 +212,9 @@
       return;
     }
 
-    if (clearSelection) clearSelection.disabled = false;
+    if (clearSelection) clearSelection.disabled = pixAttempted;
     if (requestButton) requestButton.disabled = false;
-    if (pixCheckoutButton) pixCheckoutButton.disabled = selected.size !== 2 || pixRequestInProgress;
+    if (pixCheckoutButton) pixCheckoutButton.disabled = selected.size !== 2 || pixRequestInProgress || pixAttempted;
     const fragment = document.createDocumentFragment();
     selected.forEach((model) => {
       const item = document.createElement("div");
@@ -242,6 +243,10 @@
 
   function toggleSelection(model, collectionName) {
     if (!model?.code) return;
+    if (pixAttempted) {
+      showToast("A seleção foi bloqueada após iniciar o pedido Pix. Não altere as referências deste pedido.");
+      return;
+    }
     if (selected.has(model.code)) {
       selected.delete(model.code);
       showToast(`${model.code} removido da seleção.`);
@@ -283,9 +288,20 @@
   }
 
   function findPixValue(payload, keys) {
-    for (const key of keys) {
-      const value = payload?.[key];
-      if (typeof value === "string" && value.trim()) return value.trim();
+    const paymentMethod = payload?.transactions?.payments?.[0]?.payment_method;
+    const candidates = [
+      payload,
+      payload?.data,
+      payload?.pix,
+      payload?.order,
+      payload?.payment_method,
+      paymentMethod
+    ];
+    for (const candidate of candidates) {
+      for (const key of keys) {
+        const value = candidate?.[key];
+        if (typeof value === "string" && value.trim()) return value.trim();
+      }
     }
     return "";
   }
@@ -315,6 +331,7 @@
     }
 
     pixRequestInProgress = true;
+    pixAttempted = true;
     if (pixCheckoutButton) {
       pixCheckoutButton.disabled = true;
       pixCheckoutButton.textContent = "Gerando Pix…";
@@ -379,7 +396,7 @@
       pixRequestInProgress = false;
       if (pixCheckoutButton) {
         pixCheckoutButton.textContent = "Gerar Pix · R$ 29,90";
-        pixCheckoutButton.disabled = selected.size !== 2;
+        pixCheckoutButton.disabled = selected.size !== 2 || pixAttempted;
       }
     }
   }
@@ -449,7 +466,7 @@
   openSelection?.addEventListener("click", () => setPanel(true));
   closeSelection?.addEventListener("click", () => setPanel(false));
   clearSelection?.addEventListener("click", () => {
-    if (!selected.size) return;
+    if (!selected.size || pixAttempted) return;
     selected.clear();
     resetPixPanel();
     document.querySelectorAll(".model-select").forEach((button) => {

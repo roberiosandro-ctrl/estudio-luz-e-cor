@@ -10,6 +10,18 @@
   const closeSelection = document.getElementById("closeSelection");
   const clearSelection = document.getElementById("clearSelection");
   const requestButton = document.getElementById("requestButton");
+  const pixCheckoutButton = document.getElementById("pixCheckoutButton");
+  const pixCustomerEmail = document.getElementById("pixCustomerEmail");
+  const pixPaymentPanel = document.getElementById("pixPaymentPanel");
+  const pixStatus = document.getElementById("pixStatus");
+  const pixQrImage = document.getElementById("pixQrImage");
+  const pixCopyCode = document.getElementById("pixCopyCode");
+  const copyPixCodeButton = document.getElementById("copyPixCode");
+  const pixExpiration = document.getElementById("pixExpiration");
+  const pixTicketLink = document.getElementById("pixTicketLink");
+  const PIX_ORDER_ENDPOINT = "/estudioluzecor-teste1111/api/create-pix-order.php";
+  const PIX_PACKAGE_ID = "fotos-02";
+  let pixRequestInProgress = false;
   const lightbox = document.getElementById("lightbox");
   const lightboxImage = document.getElementById("lightboxImage");
   const lightboxCode = document.getElementById("lightboxCode");
@@ -195,11 +207,13 @@
       selectionList.innerHTML = '<p class="empty-selection">Você ainda não selecionou um modelo.</p>';
       if (clearSelection) clearSelection.disabled = true;
       if (requestButton) requestButton.disabled = true;
+      if (pixCheckoutButton) pixCheckoutButton.disabled = true;
       return;
     }
 
     if (clearSelection) clearSelection.disabled = false;
     if (requestButton) requestButton.disabled = false;
+    if (pixCheckoutButton) pixCheckoutButton.disabled = selected.size !== 2 || pixRequestInProgress;
     const fragment = document.createDocumentFragment();
     selected.forEach((model) => {
       const item = document.createElement("div");
@@ -258,6 +272,132 @@
     return null;
   }
 
+  function resetPixPanel() {
+    if (pixPaymentPanel) pixPaymentPanel.hidden = true;
+    if (pixStatus) pixStatus.textContent = "Aguardando criação do pedido Pix.";
+    if (pixQrImage) { pixQrImage.hidden = true; pixQrImage.removeAttribute("src"); }
+    if (pixCopyCode) pixCopyCode.value = "";
+    if (copyPixCodeButton) copyPixCodeButton.disabled = true;
+    if (pixExpiration) pixExpiration.textContent = "";
+    if (pixTicketLink) { pixTicketLink.hidden = true; pixTicketLink.removeAttribute("href"); }
+  }
+
+  function findPixValue(payload, keys) {
+    for (const key of keys) {
+      const value = payload?.[key];
+      if (typeof value === "string" && value.trim()) return value.trim();
+    }
+    return "";
+  }
+
+  function formatPixExpiration(value) {
+    if (!value) return "";
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) return `Validade informada: ${value}`;
+    return `Expira em: ${date.toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })}`;
+  }
+
+  async function createPixOrder() {
+    if (pixRequestInProgress) return;
+    if (window.location.hostname !== "estudioluzecor-teste1111.rsmtrafegopago.online") {
+      showToast("O Pix está habilitado somente no subdomínio de testes.");
+      return;
+    }
+    if (selected.size !== 2) {
+      showToast("Para este teste, selecione exatamente 2 referências.");
+      return;
+    }
+    const email = String(pixCustomerEmail?.value || "").trim();
+    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      pixCustomerEmail?.focus();
+      showToast("Informe um e-mail válido para gerar o Pix.");
+      return;
+    }
+
+    pixRequestInProgress = true;
+    if (pixCheckoutButton) {
+      pixCheckoutButton.disabled = true;
+      pixCheckoutButton.textContent = "Gerando Pix…";
+    }
+    if (pixPaymentPanel) pixPaymentPanel.hidden = false;
+    if (pixStatus) pixStatus.textContent = "Criando pedido Pix no ambiente de testes…";
+    if (pixQrImage) pixQrImage.hidden = true;
+    if (pixCopyCode) pixCopyCode.value = "";
+    if (copyPixCodeButton) copyPixCodeButton.disabled = true;
+    if (pixTicketLink) pixTicketLink.hidden = true;
+
+    try {
+      const response = await fetch(PIX_ORDER_ENDPOINT, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "Accept": "application/json" },
+        credentials: "same-origin",
+        body: JSON.stringify({
+          package_id: PIX_PACKAGE_ID,
+          model_codes: Array.from(selected.keys()),
+          email
+        })
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        const message = findPixValue(payload, ["message", "error", "detail"]);
+        throw new Error(message || `Não foi possível criar o Pix (HTTP ${response.status}).`);
+      }
+
+      const qrCode = findPixValue(payload, ["qr_code", "pix_qr_code", "copy_paste", "copy_and_paste"]);
+      const qrBase64 = findPixValue(payload, ["qr_code_base64", "pix_qr_code_base64"]);
+      const ticketUrl = findPixValue(payload, ["ticket_url", "pix_ticket_url"]);
+      const expiresAt = findPixValue(payload, ["expires_at", "pix_expires_at", "expiration_date"]);
+      const paymentStatus = findPixValue(payload, ["pix_status", "status"]) || "action_required";
+      const orderId = findPixValue(payload, ["order_id", "mercadopago_order_id"]);
+      const paymentId = findPixValue(payload, ["payment_id", "pix_payment_id"]);
+
+      if (!qrCode && !qrBase64 && !ticketUrl) {
+        throw new Error("O pedido foi respondido, mas o retorno não trouxe os dados do QR Code Pix. Não tente gerar outro pedido agora; procure o atendimento técnico.");
+      }
+
+      if (qrBase64 && /^[A-Za-z0-9+/=]+$/.test(qrBase64)) {
+        pixQrImage.src = `data:image/png;base64,${qrBase64}`;
+        pixQrImage.hidden = false;
+      }
+      if (pixCopyCode) pixCopyCode.value = qrCode;
+      if (copyPixCodeButton) copyPixCodeButton.disabled = !qrCode;
+      if (pixExpiration) pixExpiration.textContent = formatPixExpiration(expiresAt);
+      if (ticketUrl && /^https:\/\//i.test(ticketUrl)) {
+        pixTicketLink.href = ticketUrl;
+        pixTicketLink.hidden = false;
+      }
+      if (pixStatus) {
+        pixStatus.textContent = `Pedido criado. Status: ${paymentStatus}. Aguardando confirmação do pagamento.`;
+        if (orderId) pixStatus.textContent += ` Pedido: ${orderId}.`;
+        if (paymentId) pixStatus.textContent += ` Pagamento: ${paymentId}.`;
+      }
+      showToast("Pix de teste criado. Nenhuma cobrança real foi feita.");
+    } catch (error) {
+      if (pixStatus) pixStatus.textContent = error?.message || "Falha ao criar o pedido Pix.";
+      showToast("Não foi possível concluir a criação do Pix. Verifique a mensagem na tela.");
+    } finally {
+      pixRequestInProgress = false;
+      if (pixCheckoutButton) {
+        pixCheckoutButton.textContent = "Gerar Pix · R$ 29,90";
+        pixCheckoutButton.disabled = selected.size !== 2;
+      }
+    }
+  }
+
+  async function copyPixCode() {
+    const value = String(pixCopyCode?.value || "").trim();
+    if (!value) return;
+    try {
+      await navigator.clipboard.writeText(value);
+      showToast("Código Pix copiado.");
+    } catch {
+      pixCopyCode?.focus();
+      pixCopyCode?.select();
+      const copied = document.execCommand("copy");
+      showToast(copied ? "Código Pix copiado." : "Selecione e copie o código Pix.");
+    }
+  }
+
   function sendSelectionToWhatsApp() {
     if (!selected.size) return;
     const lines = Array.from(selected.values()).map((model) =>
@@ -311,6 +451,7 @@
   clearSelection?.addEventListener("click", () => {
     if (!selected.size) return;
     selected.clear();
+    resetPixPanel();
     document.querySelectorAll(".model-select").forEach((button) => {
       button.classList.remove("is-selected");
       button.setAttribute("aria-pressed", "false");
@@ -320,6 +461,8 @@
     showToast("Sua seleção foi limpa.");
   });
   requestButton?.addEventListener("click", sendSelectionToWhatsApp);
+  pixCheckoutButton?.addEventListener("click", createPixOrder);
+  copyPixCodeButton?.addEventListener("click", copyPixCode);
   closeLightbox?.addEventListener("click", () => setLightbox(false));
   lightbox?.addEventListener("click", (event) => {
     if (event.target === lightbox) setLightbox(false);
@@ -338,4 +481,5 @@
   renderCatalog();
   renderInspirations();
   renderSelection();
+  resetPixPanel();
 })();

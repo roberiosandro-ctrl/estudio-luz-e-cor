@@ -209,7 +209,25 @@
   <aside class="selection-panel" id="selectionPanel" aria-hidden="true" inert>
     <div class="panel-header"><div><p class="kicker">SUA ESCOLHA</p><h2>Modelos selecionados</h2></div><button class="panel-close" id="closeSelection" type="button" aria-label="Fechar seleção">×</button></div>
     <div class="selection-list" id="selectionList"><p class="empty-selection">Você ainda não selecionou um modelo.</p></div>
-    <div class="panel-footer"><p>Esta seleção servirá como referência para o seu atendimento.</p><button class="request-button" id="requestButton" type="button" disabled>Enviar seleção pelo WhatsApp</button><button class="clear-button" id="clearSelection" type="button" disabled>Limpar seleção</button></div>
+    <section class="pix-payment-panel" id="pixPaymentPanel" hidden aria-live="polite">
+      <div class="pix-panel-heading"><p class="kicker">PIX · AMBIENTE DE TESTES</p><h3>Finalize seu pedido</h3></div>
+      <p class="pix-status" id="pixStatus" role="status">Aguardando criação do pedido Pix.</p>
+      <img class="pix-qr-image" id="pixQrImage" alt="QR Code Pix para pagamento" hidden>
+      <label class="pix-code-label" for="pixCopyCode">Pix copia e cola</label>
+      <textarea id="pixCopyCode" class="pix-copy-code" rows="4" readonly placeholder="O código Pix aparecerá aqui após a criação do pedido." ></textarea>
+      <button class="request-button pix-copy-button" id="copyPixCode" type="button" disabled>Copiar código Pix</button>
+      <p class="pix-expiration" id="pixExpiration"></p>
+      <a class="pix-ticket-link" id="pixTicketLink" href="#" target="_blank" rel="noopener noreferrer" hidden>Abrir detalhes do pagamento</a>
+      <p class="pix-sandbox-note">Este é um teste no ambiente Sandbox. Nenhum pagamento real será cobrado. O pedido ainda não libera a geração das fotos.</p>
+    </section>
+    <div class="panel-footer">
+      <p>Para testar o Pix, selecione exatamente 2 referências e informe seu e-mail. O valor é definido pelo servidor.</p>
+      <label class="pix-email-label" for="pixCustomerEmail">E-mail do comprador</label>
+      <input class="pix-email-input" id="pixCustomerEmail" type="email" autocomplete="email" placeholder="voce@exemplo.com" required>
+      <button class="request-button" id="pixCheckoutButton" type="button" disabled>Gerar Pix · R$ 29,90</button>
+      <button class="clear-button" id="requestButton" type="button" disabled>Enviar seleção pelo WhatsApp</button>
+      <button class="clear-button" id="clearSelection" type="button" disabled>Limpar seleção</button>
+    </div>
   </aside>
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
   <script src="catalog-data-v2.js"></script>

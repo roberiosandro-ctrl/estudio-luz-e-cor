@@ -11,7 +11,6 @@
   const clearSelection = document.getElementById("clearSelection");
   const requestButton = document.getElementById("requestButton");
   const pixCheckoutButton = document.getElementById("pixCheckoutButton");
-  const pixCustomerEmail = document.getElementById("pixCustomerEmail");
   const pixPaymentPanel = document.getElementById("pixPaymentPanel");
   const pixStatus = document.getElementById("pixStatus");
   const pixQrImage = document.getElementById("pixQrImage");
@@ -323,13 +322,6 @@
       showToast("Para este teste, selecione exatamente 2 referências.");
       return;
     }
-    const email = String(pixCustomerEmail?.value || "").trim();
-    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-      pixCustomerEmail?.focus();
-      showToast("Informe um e-mail válido para gerar o Pix.");
-      return;
-    }
-
     pixRequestInProgress = true;
     pixAttempted = true;
     if (pixCheckoutButton) {
@@ -350,8 +342,7 @@
         credentials: "same-origin",
         body: JSON.stringify({
           package_id: PIX_PACKAGE_ID,
-          model_codes: Array.from(selected.keys()),
-          email
+          model_codes: Array.from(selected.keys())
         })
       });
       const payload = await response.json().catch(() => ({}));
